@@ -5,10 +5,12 @@
   var Text = window.EasyLingoText;
   var DICT = window.EASYLINGO_DICTIONARY;
   var BUILTIN = window.EASYLINGO_STORIES;
+  var LEVELS = window.EASYLINGO_LEVELS;
 
   var POS_LABELS = {
     'n.': '名詞', 'v.': '動詞', 'adj.': '形容詞', 'adv.': '副詞', 'pron.': '代名詞',
-    'prep.': '介系詞', 'conj.': '連接詞', 'art.': '冠詞', 'interj.': '感嘆詞', 'aux.': '助動詞'
+    'prep.': '介系詞', 'conj.': '連接詞', 'art.': '冠詞', 'interj.': '感嘆詞', 'aux.': '助動詞',
+    'num.': '數詞', 'phr.': '片語'
   };
 
   /* ---------------- storage ---------------- */
@@ -16,7 +18,8 @@
     words: 'easylingo.words',
     custom: 'easylingo.customStories',
     settings: 'easylingo.settings',
-    online: 'easylingo.onlineCache'
+    online: 'easylingo.onlineCache',
+    progress: 'easylingo.progress'
   };
 
   function load(key, fallback) {
@@ -35,11 +38,89 @@
   var state = {
     words: load(KEYS.words, []),
     custom: load(KEYS.custom, []),
-    settings: Object.assign({ rate: 0.9, voice: '', showZh: false }, load(KEYS.settings, {})),
-    onlineCache: load(KEYS.online, {})
+    settings: Object.assign({ rate: 0.9, voice: '', showZh: false, level: 'all' }, load(KEYS.settings, {})),
+    onlineCache: load(KEYS.online, {}),
+    progress: Object.assign({ completed: {}, days: [], last: '' }, load(KEYS.progress, {}))
   };
 
   function saveSettings() { save(KEYS.settings, state.settings); }
+
+  /* ---------------- progress: finished stories & daily streak ---------------- */
+  function dayKey(d) {
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function markActive() {
+    var today = dayKey(new Date());
+    if (state.progress.days.indexOf(today) === -1) {
+      state.progress.days.push(today);
+      state.progress.days = state.progress.days.slice(-400);
+      save(KEYS.progress, state.progress);
+    }
+  }
+
+  function streak() {
+    var days = {};
+    state.progress.days.forEach(function (d) { days[d] = true; });
+    var d = new Date();
+    if (!days[dayKey(d)]) d.setDate(d.getDate() - 1);
+    var n = 0;
+    while (days[dayKey(d)]) {
+      n++;
+      d.setDate(d.getDate() - 1);
+    }
+    return n;
+  }
+
+  function isDone(id) { return !!state.progress.completed[id]; }
+
+  function doneCount(list) {
+    return list.filter(function (s) { return isDone(s.id); }).length;
+  }
+
+  function completeStory(story) {
+    markActive();
+    var first = !isDone(story.id);
+    state.progress.completed[story.id] = Date.now();
+    save(KEYS.progress, state.progress);
+    celebrate();
+    toast(first ? '🎉 讀完了！獲得一顆星 ⭐' : '🎉 又讀完一次，太棒了！');
+    var panel = document.getElementById('finish-panel');
+    if (panel) panel.replaceWith(finishPanel(story));
+  }
+
+  function celebrate() {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var colors = ['#F2B33D', '#E8604C', '#4A8FE0', '#5FA38A', '#9B6FD6', '#F06C9B'];
+    var box = el('div', { class: 'confetti', 'aria-hidden': 'true' });
+    for (var i = 0; i < 70; i++) {
+      var piece = el('span');
+      piece.style.left = Math.random() * 100 + 'vw';
+      piece.style.background = colors[i % colors.length];
+      piece.style.animationDelay = Math.random() * 0.6 + 's';
+      piece.style.animationDuration = 1.8 + Math.random() * 1.4 + 's';
+      piece.style.transform = 'rotate(' + Math.random() * 360 + 'deg)';
+      if (i % 3 === 0) piece.style.borderRadius = '50%';
+      box.appendChild(piece);
+    }
+    document.body.appendChild(box);
+    setTimeout(function () { box.remove(); }, 3600);
+  }
+
+  function levelInfo(levelId) {
+    for (var i = 0; i < LEVELS.length; i++) {
+      if (LEVELS[i].id === levelId) return { level: LEVELS[i], index: i + 1 };
+    }
+    return null;
+  }
+
+  function stars(n, max) {
+    var out = '';
+    for (var i = 0; i < max; i++) out += i < n ? '★' : '☆';
+    return out;
+  }
 
   /* ---------------- helpers ---------------- */
   var app = document.getElementById('app');
@@ -226,7 +307,12 @@
 
     function step() {
       if (gen !== player.gen) return;
-      if (player.index >= sentences.length) { stopPlayback(); return; }
+      if (player.index >= sentences.length) {
+        var finished = player.story;
+        stopPlayback();
+        completeStory(finished);
+        return;
+      }
       var idx = player.index;
       highlightSentence(idx);
       updatePlayerUI();
@@ -414,31 +500,171 @@
     });
   }
 
-  function storyCard(story, isCustom) {
-    return el('a', { class: 'story-card', href: '#/story/' + encodeURIComponent(story.id) }, [
-      el('span', { class: 'emoji', text: story.emoji || '📄' }),
-      el('span', { class: 'title', text: story.title }),
-      story.titleZh ? el('span', { class: 'title-zh', text: story.titleZh }) : null,
-      el('span', { class: 'meta' }, [
-        el('span', { class: 'badge' + (isCustom ? ' custom' : ''), text: story.level }),
-        el('span', { text: wordCount(story) + ' 字 · ' + story.sentences.length + ' 句' })
+  function coverArt(story, cls) {
+    var info = levelInfo(story.level);
+    var lv = info ? ' lv-' + info.index : ' lv-custom';
+    if (story.image) {
+      return el('div', { class: cls + lv }, [
+        el('img', { src: story.image, alt: story.imageAlt || '', loading: 'lazy', width: '320', height: '200' })
+      ]);
+    }
+    return el('div', { class: cls + lv + ' placeholder', 'aria-hidden': 'true' }, [
+      el('span', { text: story.emoji || '📝' })
+    ]);
+  }
+
+  function storyCard(story) {
+    var info = levelInfo(story.level);
+    var done = isDone(story.id);
+    return el('a', {
+      class: 'story-card' + (info ? ' lv-' + info.index : ' lv-custom') + (done ? ' done' : ''),
+      href: '#/story/' + encodeURIComponent(story.id)
+    }, [
+      coverArt(story, 'cover'),
+      done ? el('span', { class: 'done-ribbon', text: '✓ 讀完' }) : null,
+      el('span', { class: 'card-body' }, [
+        el('span', { class: 'title', lang: 'en', text: story.title }),
+        story.titleZh ? el('span', { class: 'title-zh', text: story.titleZh }) : null,
+        el('span', { class: 'meta' }, [
+          el('span', { class: 'badge', text: info ? stars(info.level.stars, LEVELS.length) + ' ' + story.level : story.level }),
+          el('span', { text: wordCount(story) + ' 字' })
+        ])
       ])
+    ]);
+  }
+
+  function greeting() {
+    var h = new Date().getHours();
+    if (h < 5) return '夜深了，來個睡前故事 🌙';
+    if (h < 12) return '早安！☀️';
+    if (h < 18) return '午安！🌤️';
+    return '晚安！🌙';
+  }
+
+  function renderHero() {
+    var last = state.progress.last && findStory(state.progress.last);
+    var streakDays = streak();
+    var stat = function (icon, value, label) {
+      return el('div', { class: 'stat' }, [
+        el('span', { class: 'stat-icon', text: icon }),
+        el('span', { class: 'stat-value', text: String(value) }),
+        el('span', { class: 'stat-label', text: label })
+      ]);
+    };
+    return el('section', { class: 'hero' }, [
+      el('div', { class: 'hero-text' }, [
+        el('p', { class: 'greet', text: greeting() }),
+        el('h1', { text: '聽故事，輕鬆學英文' }),
+        el('p', { class: 'hero-sub', text: '按 ▶ 聽故事，看不懂的單字點一下就有中文。' }),
+        el('div', { class: 'stats' }, [
+          stat('🔥', streakDays, '天連續'),
+          stat('📖', doneCount(BUILTIN) + '/' + BUILTIN.length, '篇讀完'),
+          stat('⭐', state.words.length, '個單字')
+        ]),
+        last
+          ? el('a', { class: 'btn hero-btn', href: '#/story/' + encodeURIComponent(last.id) }, ['▶ 繼續讀《' + last.title + '》'])
+          : el('a', { class: 'btn hero-btn', href: '#/story/' + encodeURIComponent(BUILTIN[0].id) }, ['▶ 從第一個故事開始'])
+      ]),
+      el('img', { class: 'hero-art', src: 'img/hero.svg', alt: '', width: '240', height: '180' })
     ]);
   }
 
   function renderHome() {
     setActiveTab('stories');
     app.innerHTML = '';
-    app.appendChild(el('h1', { text: '聽故事，學英文 👋' }));
-    app.appendChild(el('p', { class: 'subtitle', text: '選一個故事，按 ▶ 讓 App 念給你聽；看不懂的單字，點一下就有中文翻譯。' }));
+    app.appendChild(renderHero());
 
-    app.appendChild(el('h2', { text: '📚 故事集' }));
-    app.appendChild(el('div', { class: 'card-grid' }, BUILTIN.map(function (s) { return storyCard(s, false); })));
+    var filter = state.settings.level;
+    if (filter !== 'all' && !levelInfo(filter)) filter = 'all';
 
-    app.appendChild(el('h2', { text: '✍️ 我的故事' }));
-    var mine = state.custom.map(function (s) { return storyCard(s, true); });
-    mine.push(el('a', { class: 'story-card add', href: '#/new' }, ['＋ 貼上自己的英文文章']));
-    app.appendChild(el('div', { class: 'card-grid' }, mine));
+    var chips = el('div', { class: 'level-filter', role: 'group', 'aria-label': '依難度篩選' });
+    var options = [{ id: 'all', label: '全部' }].concat(LEVELS.map(function (l) {
+      return { id: l.id, label: l.id + ' ' + stars(l.stars, l.stars), cls: 'lv-' + (LEVELS.indexOf(l) + 1) };
+    }));
+    options.forEach(function (o) {
+      chips.appendChild(el('button', {
+        type: 'button',
+        class: 'chip ' + (o.cls || ''),
+        'aria-pressed': String(filter === o.id),
+        text: o.label,
+        onclick: function () {
+          state.settings.level = o.id;
+          saveSettings();
+          renderHome();
+        }
+      }));
+    });
+    app.appendChild(chips);
+
+    LEVELS.forEach(function (level, i) {
+      if (filter !== 'all' && filter !== level.id) return;
+      var list = BUILTIN.filter(function (s) { return s.level === level.id; });
+      if (!list.length) return;
+      var done = doneCount(list);
+      app.appendChild(el('section', { class: 'level-section lv-' + (i + 1) }, [
+        el('div', { class: 'level-head' }, [
+          el('div', {}, [
+            el('h2', {}, [
+              el('span', { class: 'level-stars', text: stars(level.stars, LEVELS.length) }),
+              ' ' + level.id + ' ',
+              el('span', { class: 'level-en', lang: 'en', text: level.en })
+            ]),
+            el('p', { class: 'level-desc', text: level.desc })
+          ]),
+          el('div', { class: 'level-progress', title: '已讀完 ' + done + ' / ' + list.length + ' 篇' }, [
+            el('span', { text: done + '/' + list.length }),
+            el('span', { class: 'bar' }, [el('span', { style: 'width:' + Math.round(done / list.length * 100) + '%' })])
+          ])
+        ]),
+        el('div', { class: 'card-grid' }, list.map(storyCard))
+      ]));
+    });
+
+    if (filter === 'all') {
+      var mine = state.custom.map(storyCard);
+      mine.push(el('a', { class: 'story-card add', href: '#/new' }, [
+        el('span', { class: 'add-icon', text: '＋' }),
+        el('span', { text: '貼上自己的英文文章' })
+      ]));
+      app.appendChild(el('section', { class: 'level-section lv-custom' }, [
+        el('div', { class: 'level-head' }, [
+          el('div', {}, [
+            el('h2', { text: '✍️ 我的故事' }),
+            el('p', { class: 'level-desc', text: '課文、新聞、歌詞都可以，一樣能朗讀和查單字' })
+          ])
+        ]),
+        el('div', { class: 'card-grid' }, mine)
+      ]));
+    }
+  }
+
+  function nextStory(story) {
+    var list = BUILTIN.concat(state.custom);
+    var i = list.indexOf(story);
+    for (var j = i + 1; j < list.length; j++) {
+      if (!isDone(list[j].id)) return list[j];
+    }
+    return list[i + 1] || null;
+  }
+
+  function finishPanel(story) {
+    var done = isDone(story.id);
+    var next = nextStory(story);
+    var btn = el('button', {
+      type: 'button',
+      class: 'btn ' + (done ? '' : 'primary'),
+      text: done ? '🎉 已讀完（再按一次慶祝）' : '✓ 我讀完了！'
+    });
+    btn.addEventListener('click', function () { completeStory(story); });
+    return el('section', { class: 'finish' + (done ? ' is-done' : ''), id: 'finish-panel' }, [
+      el('div', { class: 'finish-emoji', text: done ? '🏆' : '🏁' }),
+      el('p', { class: 'finish-title', text: done ? '你已經讀完這個故事了！' : '讀到最後了！' }),
+      el('p', { class: 'finish-sub', text: done ? '再聽一次可以加深印象，或繼續挑戰下一篇。' : '按下面的按鈕記錄進度，收集星星。' }),
+      el('div', { class: 'finish-actions' }, [
+        btn,
+        next ? el('a', { class: 'btn' + (done ? ' primary' : ''), href: '#/story/' + encodeURIComponent(next.id) }, ['下一篇：' + next.title + ' →']) : null
+      ])
+    ]);
   }
 
   function renderSentence(sentence, i, storyId) {
@@ -500,11 +726,17 @@
     player.index = 0;
     player.playing = false;
     var isCustom = state.custom.indexOf(story) !== -1;
+    var info = levelInfo(story.level);
+    state.progress.last = story.id;
+    save(KEYS.progress, state.progress);
+    markActive();
 
     app.innerHTML = '';
     app.appendChild(el('a', { class: 'back-link', href: '#/' }, ['← 所有故事']));
-    app.appendChild(el('div', { class: 'reader-head' }, [
-      el('h1', { lang: 'en', text: (story.emoji ? story.emoji + ' ' : '') + story.title }),
+    app.appendChild(coverArt(story, 'reader-cover'));
+    app.appendChild(el('div', { class: 'reader-head' + (info ? ' lv-' + info.index : ' lv-custom') }, [
+      el('span', { class: 'badge', text: info ? stars(info.level.stars, LEVELS.length) + ' ' + story.level + ' · ' + info.level.en : story.level }),
+      el('h1', { lang: 'en', text: story.title }),
       story.titleZh ? el('p', { class: 'title-zh', text: story.titleZh }) : null
     ]));
 
@@ -543,6 +775,7 @@
     var text = el('div', { class: 'story-text' + (state.settings.showZh ? ' show-zh' : '') });
     story.sentences.forEach(function (s, i) { text.appendChild(renderSentence(s, i, story.id)); });
     app.appendChild(text);
+    app.appendChild(finishPanel(story));
 
     if (state.settings.showZh) translateMissingSentences(story, text);
 

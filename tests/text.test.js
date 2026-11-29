@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const { tokenize, splitSentences, candidates, lookup } = require('../js/text.js');
 const DICTIONARY = require('../js/dictionary.js');
-const STORIES = require('../js/stories.js');
+const { STORIES, LEVELS } = require('../js/stories.js');
 
 test('tokenize keeps words, punctuation and offsets', () => {
   const tokens = tokenize('"Can we keep him?" asks Tom\'s brother.');
@@ -63,5 +63,23 @@ test('stories are well formed', () => {
     assert.ok(story.title && story.titleZh && story.level);
     assert.ok(story.sentences.length > 0);
     for (const s of story.sentences) assert.ok(s.en && s.zh);
+  }
+});
+
+test('every story uses a known level and every level has stories', () => {
+  const levelIds = LEVELS.map((l) => l.id);
+  for (const story of STORIES) assert.ok(levelIds.includes(story.level), `${story.id} level ${story.level}`);
+  for (const id of levelIds) assert.ok(STORIES.some((s) => s.level === id), `level ${id} has stories`);
+});
+
+test('every story illustration exists and is an SVG', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const story of STORIES) {
+    assert.ok(story.image, `${story.id} has an image`);
+    assert.ok(story.imageAlt, `${story.id} has alt text`);
+    const file = path.join(__dirname, '..', story.image);
+    assert.ok(fs.existsSync(file), `${story.image} exists`);
+    assert.match(fs.readFileSync(file, 'utf8'), /^<svg[\s>]/);
   }
 });
