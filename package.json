@@ -1,0 +1,10 @@
+{
+  "name": "easylingo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Learn English by listening to stories and tapping words for translations.",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/*.test.js"
+  }
+}

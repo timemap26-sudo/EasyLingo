@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f6f5e">
+  <meta name="description" content="EasyLingo：聽英文故事、點單字看翻譯的英文學習 App。">
+  <title>EasyLingo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📖</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand" aria-label="EasyLingo 首頁"><span class="brand-icon">📖</span>EasyLingo</a>
+    <nav class="tabs" aria-label="主選單">
+      <a href="#/" data-tab="stories">故事</a>
+      <a href="#/words" data-tab="words">單字本 <span class="count" id="word-count"></span></a>
+    </nav>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <!-- Word translation sheet -->
+  <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+  <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-word" hidden>
+    <button class="icon-btn sheet-close" id="sheet-close" aria-label="關閉">✕</button>
+    <div class="sheet-head">
+      <h2 id="sheet-word"></h2>
+      <button class="icon-btn speak-btn" id="sheet-speak" aria-label="朗讀單字">🔊</button>
+    </div>
+    <p class="sheet-lemma" id="sheet-lemma"></p>
+    <p class="sheet-pos" id="sheet-pos"></p>
+    <p class="sheet-zh" id="sheet-zh"></p>
+    <p class="sheet-note" id="sheet-note"></p>
+    <button class="btn primary block" id="sheet-save"></button>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/text.js"></script>
+  <script src="js/dictionary.js"></script>
+  <script src="js/stories.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
